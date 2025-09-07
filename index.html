@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChronoCards Complete</title>
+<style>
+  body { margin:0; background:#000; color:#fff; font-family:sans-serif; }
+  #ui { display:flex; gap:12px; padding:8px; background:#111; }
+  canvas { display:block; margin:0 auto; background:#000; }
+  .modeBtn { margin:4px; padding:6px 10px; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <button class="modeBtn" data-mode="time">Time Machine</button>
+  <button class="modeBtn" data-mode="blackjack">Blackjack</button>
+  <button class="modeBtn" data-mode="dragon">Dragon Fight</button>
+  <span>Score: <span id="score">0</span></span>
+  <span>Coins: <span id="coins">0</span></span>
+</div>
+<canvas id="game" width="800" height="500"></canvas>
+<script>
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+let W=canvas.width,H=canvas.height;
+let mode="time", score=0, coins=0;
+let keys={}; let last=performance.now();
+window.addEventListener("keydown",e=>keys[e.key]=true);
+window.addEventListener("keyup",e=>keys[e.key]=false);
+function addScore(n){ score+=n; document.getElementById("score").textContent=score; }
+function addCoins(n){ coins+=n; document.getElementById("coins").textContent=coins; }
+function drawText(txt,x,y,color="#fff",size=16){ ctx.fillStyle=color; ctx.font=size+"px sans-serif"; ctx.fillText(txt,x,y); }
+
+// --- TIME MACHINE ---
+let tmPlayer={x:W/2,y:H-40,w:40,h:20}, tmRunes=[];
+function resetTime(){ tmPlayer.x=W/2; tmRunes=[]; }
+function updateTime(dt){
+  if(keys["ArrowLeft"]) tmPlayer.x-=200*dt;
+  if(keys["ArrowRight"]) tmPlayer.x+=200*dt;
+  tmPlayer.x=Math.max(tmPlayer.w/2,Math.min(W-tmPlayer.w/2,tmPlayer.x));
+  if(Math.random()<0.02) tmRunes.push({x:Math.random()*W,y:-20});
+  for(let r of tmRunes){
+    r.y+=100*dt;
+    // collision
+    if(r.y>tmPlayer.y-10 && r.x>tmPlayer.x-20 && r.x<tmPlayer.x+20){
+      addScore(10); addCoins(1); r.caught=true;
+    }
+  }
+  tmRunes=tmRunes.filter(r=>!r.caught && r.y<H+20);
+}
+function drawTime(){
+  ctx.fillStyle="#012"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#7ef"; ctx.fillRect(tmPlayer.x-tmPlayer.w/2,tmPlayer.y-tmPlayer.h/2,tmPlayer.w,tmPlayer.h);
+  ctx.fillStyle="#fff"; for(let r of tmRunes) drawText("◉",r.x,r.y);
+  drawText("Catch the runes!",20,30);
+}
+
+// --- BLACKJACK ---
+let deck=[], playerHand=[], dealerHand=[], bjState="menu";
+function resetBJ(){ deck=makeDeck(); shuffle(deck); playerHand=[deck.pop(),deck.pop()]; dealerHand=[deck.pop(),deck.pop()]; bjState="playing"; }
+function makeDeck(){ let d=[]; let suits=["♠","♥","♦","♣"]; for(let s of suits){ for(let v=1;v<=13;v++){ d.push({v,s}); } } return d; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ let j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+function handValue(h){ let v=0, aces=0; for(let c of h){ v+=Math.min(c.v,10); if(c.v===1) aces++; } while(aces>0 && v+10<=21){ v+=10; aces--; } return v; }
+function updateBJ(dt){}
+function drawBJ(){
+  ctx.fillStyle="#040"; ctx.fillRect(0,0,W,H);
+  drawText("Blackjack",W/2-40,40);
+  if(bjState==="playing"){
+    drawText("Dealer: "+dealerHand.map(c=>cardStr(c)).join(" "),50,100);
+    drawText("Player: "+playerHand.map(c=>cardStr(c)).join(" "),50,200);
+    drawText("Press [H]it [S]tand",50,300);
+  } else {
+    drawText("Press Enter to play",W/2-80,H/2);
+  }
+}
+function cardStr(c){ let v=c.v===1?"A":c.v===11?"J":c.v===12?"Q":c.v===13?"K":c.v; return v+c.s; }
+window.addEventListener("keydown",e=>{
+  if(mode!=="blackjack") return;
+  if(bjState==="menu" && e.key==="Enter"){ resetBJ(); }
+  if(bjState==="playing"){
+    if(e.key.toLowerCase()==="h"){ playerHand.push(deck.pop()); if(handValue(playerHand)>21){ bjState="lose"; addScore(-10); } }
+    if(e.key.toLowerCase()==="s"){ while(handValue(dealerHand)<17) dealerHand.push(deck.pop()); let pv=handValue(playerHand), dv=handValue(dealerHand); if(dv>21||pv>dv){ bjState="win"; addCoins(5); addScore(20);} else if(pv<dv){ bjState="lose"; addScore(-10);} else { bjState="push";} }
+  }
+});
+
+// --- DRAGON FIGHT ---
+let ship={x:W/2,y:H-40,w:40,h:20}, bullets=[], dragon={x:W/2,y:60,hp:20}, dBullets=[];
+function resetDragon(){ ship.x=W/2; bullets=[]; dBullets=[]; dragon={x:W/2,y:60,hp:20}; }
+function updateDragon(dt){
+  if(keys["ArrowLeft"]) ship.x-=200*dt;
+  if(keys["ArrowRight"]) ship.x+=200*dt;
+  if(keys[" "]){ if(!ship.cool||performance.now()-ship.cool>300){ bullets.push({x:ship.x,y:ship.y-20}); ship.cool=performance.now(); } }
+  bullets.forEach(b=>b.y-=300*dt);
+  dBullets.forEach(b=>b.y+=150*dt);
+  bullets=bullets.filter(b=>b.y>-10);
+  dBullets=dBullets.filter(b=>b.y<H+10);
+  // dragon fires
+  if(Math.random()<0.02) dBullets.push({x:dragon.x,y:dragon.y+20});
+  // collision
+  for(let b of bullets){ if(Math.abs(b.x-dragon.x)<30 && Math.abs(b.y-dragon.y)<30){ dragon.hp--; b.y=-999; if(dragon.hp<=0){ addScore(100); addCoins(20); resetDragon(); } } }
+  for(let db of dBullets){ if(Math.abs(db.x-ship.x)<20 && Math.abs(db.y-ship.y)<20){ addScore(-20); resetDragon(); } }
+}
+function drawDragon(){
+  ctx.fillStyle="#200"; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#7ef"; ctx.fillRect(ship.x-ship.w/2,ship.y-ship.h/2,ship.w,ship.h);
+  ctx.fillStyle="red"; ctx.beginPath(); ctx.arc(dragon.x,dragon.y,30,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="yellow"; for(let b of bullets) ctx.fillRect(b.x-2,b.y-6,4,6);
+  ctx.fillStyle="orange"; for(let b of dBullets) ctx.fillRect(b.x-3,b.y-6,6,6);
+  drawText("Dragon HP: "+dragon.hp,20,30);
+}
+
+// --- Loop ---
+function loop(now){
+  let dt=(now-last)/1000; last=now;
+  if(mode==="time"){ updateTime(dt); drawTime(); }
+  else if(mode==="blackjack"){ updateBJ(dt); drawBJ(); }
+  else if(mode==="dragon"){ updateDragon(dt); drawDragon(); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// --- Mode switch ---
+document.querySelectorAll(".modeBtn").forEach(b=>{
+  b.onclick=()=>{ mode=b.dataset.mode;
+    if(mode==="time") resetTime();
+    if(mode==="blackjack") bjState="menu";
+    if(mode==="dragon") resetDragon();
+  };
+});
+</script>
+</body>
+</html>
